@@ -48,3 +48,22 @@ does not work.** Read the electrical-risks section first.
 
 The images contain VGLDK code and are distributed under GPL v3; the original code they are built from is 0BSD. Built with VGLDK by Bernhard "HotKey" Slawik,
 commit 6fbd389. Not affiliated with VTech.
+
+## v2.0.0 — external ROM cartridge dumping (2026-12-02)
+
+- RAM-resident cartridge dumper.
+- Bidirectional serial protocol v3 at 76800 baud.
+- Independent double-read verification and SHA-256 metadata.
+- Raw bank preservation and candidate ROM reconstruction.
+- Hardware-validated diagnostic and full ROM acquisition.
+- First verified commercial cartridge: Trivial Catala.
+- Read-only Super Memoria backup and filesystem reports
+  (simulation only).
+- 168 passing tests in the recorded SDCC 4.5.0 validation run.
+
+New images and checksum manifests are in cart-experimental/.
+The original six release images remain unchanged.
+
+Powered cartridge replacement is not electrically guaranteed safe.
+
+See [physical validation](../docs/CARTRIDGE_HARDWARE_EVIDENCE.md).

@@ -1,0 +1,35 @@
+rx 76800: bit 79.8 T, samples [25, 106, 186, 266, 346, 425, 505, 585, 665]
+tx 76800: edges [0, 80, 160, 240, 319, 399, 479, 559, 639, 719, 799]
+rx  9600: bit 638.7 T, samples [301, 940, 1578, 2217, 2856, 3495, 4133, 4772, 5411, 6049]
+tx  9600: edges [0, 639, 1277, 1916, 2555, 3194, 3832, 4471, 5110, 5749, 6387]
+src/cart/cart_common.h:43: warning 126: unreachable code
+  stub: 8010-8073 (100 B, from build/swap/crt0.rel)
+  runtime: C000-CFEF (4080 B) linked at C000, embedded at 8100, patched at 8015 802E
+  entry: _main CF95 (relocation jump patched at 8042 8043)
+mkramcart: OK (build/swap/cart_swap_test.cart.8kb.bin, build/swap/cart_swap_test_AT28C256_32K.bin)
+  _CODE          C000-CFEF (4080 B)
+  _HEADER0       8000-800F (16 B)
+  _STUB1         8010-8073 (100 B)
+  ram syms       25 RAM symbols (pairwise checked, no overlaps)
+check_ram_map: OK
+  AT28C256: 32 KiB = 4 x 8 KiB, OK
+d0de75f9d256068567f75d9dffc35dca6f4e8651123e36273303b4d0b143fff3  build/swap/cart_swap_test_AT28C256_32K.bin
+5d1a3411970f5818054adcc451cc9903fe1293fb7f23d366913a9433ea3f8569  build/swap/cart_swap_test.cart.8kb.bin
+rx 76800: bit 79.8 T, samples [25, 106, 186, 266, 346, 425, 505, 585, 665]
+tx 76800: edges [0, 80, 160, 240, 319, 399, 479, 559, 639, 719, 799]
+rx  9600: bit 638.7 T, samples [301, 940, 1578, 2217, 2856, 3495, 4133, 4772, 5411, 6049]
+tx  9600: edges [0, 639, 1277, 1916, 2555, 3194, 3832, 4471, 5110, 5749, 6387]
+src/cart/cart_common.h:42: warning 126: unreachable code
+  stub: 8010-8073 (100 B, from build/cartdump/crt0.rel)
+  runtime: C000-CFAF (4016 B) linked at C000, embedded at 8100, patched at 8015 802E
+  entry: _main CF55 (relocation jump patched at 8042 8043)
+mkramcart: OK (build/cartdump/cart_dump.cart.8kb.bin, build/cartdump/cart_dump_AT28C256_32K.bin)
+  _CODE          C000-CFAF (4016 B)
+  _HEADER0       8000-800F (16 B)
+  _STUB1         8010-8073 (100 B)
+  ram syms       25 RAM symbols (pairwise checked, no overlaps)
+check_ram_map: OK
+  AT28C256: 32 KiB = 4 x 8 KiB, OK
+53831772536f0c4af3ed94f67fd9706e50b15652100e789c5a1a2b86cb3f1e16  build/cartdump/cart_dump_AT28C256_32K.bin
+ef3fa6dafbc1504f428d6feef2850c4b2e9e47b991939fd4600a5c2d464aac12  build/cartdump/cart_dump.cart.8kb.bin
+Both newly built EEPROM images are byte-identical to independent clean builds.

@@ -1,0 +1,15 @@
+........................................................................ [ 42%]
+........................................................................ [ 85%]
+........................                                                 [100%]
+168 passed in 174.56s (0:02:54)
+
+## Independent local rebuild and regression (2026-12-02)
+
+- SDCC 4.5.0 (#15242), Python 3.13.5, Linux.
+- All six firmware targets compiled successfully.
+- All 25 fixed RAM symbols checked for each RAM-resident C target.
+- Full regression suite: 168 passed in 99.56 seconds.
+- All twelve distributed binary checksums verified before and after the build.
+- Two SDCC warning 126 diagnostics (unreachable code) in cart_common.h.
+  The hardware-tested firmware source was intentionally left unchanged.
+- Proprietary dumps and capture archives remain excluded from Git.

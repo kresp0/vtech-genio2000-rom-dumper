@@ -13,3 +13,14 @@ capture_*.bin
 # any other binary stays out unless explicitly released
 *.bin
 !release/*.bin
+
+# RAM-resident cartridge images (individual validation levels documented)
+!release/cart-experimental/*.bin
+
+# External cartridge dumps and private backup metadata
+/raw_scan.bin
+/cartridge_candidate.bin
+/diagnostic_32B.bin
+*.partial
+/TRIVIAL_CATALA*.zip
+/SUPER_MEMORIA*.zip
