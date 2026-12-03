@@ -122,8 +122,11 @@ python3 tools/cart_dump_rx.py --port /dev/ttyUSB0 --mode sram --name SUPER_MEMOR
 
 Install pyserial (`python3-serial` on Debian). The default ROM read plan scans 80-8F. The Trivial Catala cartridge
 was measured on hardware and exposes four distinct 16 KiB banks repeated
-across those selectors. Its physical ROM chip capacity is not independently
-established. `--selectors 80,81,82,83` is an example of a manual
+across those selectors. Its original M27C512 EPROM was independently
+read with an XGecu TL866II+ on 2026-12-03, confirming its physical
+64 KiB capacity and an exact byte-for-byte match with the reconstructed
+ROM candidate. See [hardware evidence](CARTRIDGE_HARDWARE_EVIDENCE.md).
+`--selectors 80,81,82,83` is an example of a manual
 plan; advanced raw
 scan can explicitly request other selectors, whose hardware behavior is
 not established. Identical bytes are reported, not silently deduplicated. For a complete

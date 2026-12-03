@@ -5,6 +5,9 @@
 - Final cartdump image: physical SRAM double reads at 76800 and 9600 baud, identical to the earlier backup, zero retries.
 - 181 automated tests passed on the final firmware; LCD text, PC-only confirmation, LED states and OFF handling updated.
 - Runtime sizes: swap 4140 bytes, cartdump 4080 bytes. The new swap image has automated validation; the earlier diagnostic was physically tested.
+- The original Trivial Català ROM acquisition has been independently
+  validated against its physical M27C512 EPROM using an XGecu TL866II+:
+  all 65536 bytes match and both images run in MAME.
 - Electrical safety, successive different target cartridges and independent replication remain open. No write or restore feature.
 - Original six binaries and the probe remain unchanged. See the cartridge hardware evidence for the latest results.
 

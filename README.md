@@ -155,7 +155,7 @@ Both dumpers have been tested on an original Spanish Genio 2000.
 | Operation | Hardware validation |
 |---|---|
 | Internal firmware | 128 KiB accessible ROM |
-| External ROM cartridge | Trivial Catala, verified 64 KiB candidate ROM |
+| External ROM cartridge | Trivial Català, 64 KiB, independently verified against the physical EPROM |
 | Super Memoria | Complete 32 KiB read-only backup |
 | 76800 baud | Validated |
 | 9600 baud | Validated with Super Memoria |
@@ -165,8 +165,10 @@ Super Memoria was independently backed up at both serial speeds.
 Both images matched the original backup byte for byte, including
 the VTech filesystem checksum.
 
-The external ROM candidate from Trivial Catala was also successfully
-tested in MAME using corrected cartridge mapping.
+The Trivial Català cartridge ROM was independently verified against
+a direct read of its original STMicroelectronics M27C512 EPROM using
+an XGecu TL866II+ programmer. All 65,536 bytes matched exactly.
+Both images also run in MAME using corrected cartridge mapping.
 
 See the [internal firmware evidence](docs/HARDWARE_EVIDENCE.md) and
 [external cartridge evidence](docs/CARTRIDGE_HARDWARE_EVIDENCE.md).
