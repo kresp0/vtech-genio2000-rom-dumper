@@ -26,6 +26,9 @@ class Machine:
         self.relocated=False; self.fault=False; self.corrupt=corrupt
         self.reads=[]; self.led=[]; self.output=[]; self.pending=b''; self.rx_calls=0
         self.key_mask=0; self.keys=set(); self.lcd_addr=0; self.lcd=bytearray(b" "*128)
+        self.lcd_commands=[]; self.lcd_writes=[]
+        self.poweroff_writes=[]
+        self.panel_reads=[]
         self.tx_rates=[]; self.rx_rates=[]; self.rx_override=None
         self.selected=0x80; self.port12=0x97; self.minsp=c.sp
         self.banks={s:bytes((i+s-0x80)%256 for i in range(0x4000)) for s in (0x80,0x81)}
@@ -52,15 +55,34 @@ class Machine:
                 assert not v&1
                 self.key_mask=v
             if p==10:
+                self.lcd_commands.append(v)
                 if v&128:self.lcd_addr=v&127
-                elif v==1:self.lcd[:]=b" "*128
-            if p==11:self.lcd[self.lcd_addr]=v; self.lcd_addr=(self.lcd_addr+1)&127
+                elif v==1:
+                    self.lcd[:]=b" "*128
+                    self.lcd_addr=0
+                elif v==2:self.lcd_addr=0
+            if p==11:
+                self.lcd_writes.append((self.lcd_addr,v))
+                self.lcd[self.lcd_addr]=v
+                self.lcd_addr=(self.lcd_addr+1)&127
             if p==18:
-                assert not v&1 and v&0xde==0x96
+                if v&1:
+                    assert v==1
+                    assert 'OFF' in self.keys
+                    assert not self.poweroff_writes
+                    self.poweroff_writes.append(v)
+                    self.port12=v
+                    return
+                assert v&0xde==0x96
                 self.port12=v; self.led.append(bool(v&32))
         c.io_out=out
         def input_port(p):
             if p==18:return self.port12
+            if p==17:
+                self.panel_reads.append(self.key_mask)
+                if self.key_mask==0x80 and 'OFF' in self.keys:
+                    return 0xfd
+                return 0xff
             if p==16:
                 for name,col,mask in [('INTRO',0x80,0x10),('9',0x20,2),('7',0x10,2)]:
                     if self.key_mask==col and name in self.keys:return 255^mask
@@ -109,32 +131,54 @@ class Machine:
 def test_machine_protocol(target,model):
     m=Machine(target); m.run(lambda:m.rx_calls>=3)
     assert m.relocated and not m.reads and m.led
-    assert "REMOVE DUMPER" in m.screen()[1]
+    title = "RAM SWAP TEST  76800" if model==1 else "CART DUMPER    76800"
+    assert m.screen()==[s.ljust(20) for s in (
+        title, "SWAP IF LED BLINKS.", "IF FROZEN, RETRY.", "*REMOVE DUMPER NOW*"
+    )]
+    assert m.lcd_commands.count(0x38)>=4
+    from sim_genio import GL4
+    assert [a for a,v in m.lcd_writes[-80:]]==list(GL4)
+    assert m.lcd_commands[-80:]==[0x80|a for a in GL4]
     assert Decoder().feed(m.output[0])==[Frame('H',payload=bytes([3,model,2,0,0]))]
     assert m.request(Frame('h',42,payload=b'\0')).type=='A'
     assert m.request(Frame('b',42,1,1,0x80,0,b'\x20\0')).type=='N'
     assert not m.reads
-    # Confirm using the physical keyboard model on the diagnostic and
-    # the explicit PC confirmation on the complete dumper.
-    if model==1:
-        m.keys.add('INTRO'); tick=m.rx_calls
-        m.run(lambda:m.rx_calls>=tick+2); m.keys.clear()
-        assert m.request(Frame('s',42)).payload[0]==1
-    else: assert m.request(Frame('k',42,payload=b'\1')).type=='A'
+    # INTRO must no longer confirm cartridge replacement.
+    m.keys.add('INTRO'); tick=m.rx_calls
+    m.run(lambda:m.rx_calls>=tick+3)
+    m.keys.clear()
+    assert m.request(Frame('s',42)).payload[0]==0
+    assert not m.reads
+
+    # Only an explicit host command confirms the target.
+    assert m.request(Frame('k',42,payload=b'\1')).type=='A'
+    assert m.request(Frame('s',42)).payload[0]==1
+    assert m.screen()==[s.ljust(20) for s in (
+        title, "TARGET CONFIRMED.", "WAITING FOR PC.", "DO NOT REMOVE."
+    )]
     n=32 if model==1 else 120
     sel=0x80 if model==1 else 0x81
     for p in (1,2):
         reply=m.request(Frame('b',42,p,p,sel,0,n.to_bytes(2,'little')))
         assert reply.type=='d' and reply.payload==m.banks[sel][:n]
     assert m.reads==[(sel,i) for i in range(n)]*2
+    assert m.screen()==[s.ljust(20) for s in (
+        title, "READING, PLEASE WAIT", "", "   DO NOT REMOVE."
+    )]
     assert m.request(Frame('v',42,payload=b'\1')).type=='A'
     assert m.request(Frame('s',42)).payload[0]==4
-    assert 'HOST VERIFIED' in m.screen()[1]
+    assert m.screen()==[s.ljust(20) for s in (
+        title, "   DUMP VERIFIED.", "START NEW DUMP ON PC", "OR OFF."
+    )]
+    assert m.lcd_commands[-80:]==[0x80|a for a in GL4]
     assert m.request(Frame('h',43,payload=b'\0')).type=='A'
     count=len(m.reads); tick=m.rx_calls
     m.run(lambda:m.rx_calls>=tick+4)
     assert len(m.reads)==count
     assert m.request(Frame('s',43)).payload[0]==0
+    assert m.screen()==[s.ljust(20) for s in (
+        title, "SWAP IF LED BLINKS.", "IF FROZEN, RETRY.", "*REMOVE DUMPER NOW*"
+    )]
     m.banks[sel]=b'\xdb'*0x4000
     assert m.request(Frame('k',43,payload=b'\1')).type=='A'
     assert m.request(Frame('b',43,1,1,sel,0,n.to_bytes(2,'little'))).payload==b'\xdb'*n
@@ -157,7 +201,7 @@ def test_actual_link_full_supermemoria(tmp_path):
             data,self.pending=self.pending[:n],self.pending[n:]; return data
     link=Link(Serial()); assert link.discover()==76800
     link.bind(2); assert not m.reads; link.confirm()
-    result=backup(link,tmp_path/'backup',[0x80,0x81],'supermemoria')
+    result=backup(link,tmp_path/'backup',[0x80,0x81],'sram')
     assert result['verified'] and result['image']['size']==32768
     assert (tmp_path/'backup'/'super_memoria_32K.bin').read_bytes()==m.banks[0x80]+m.banks[0x81]
     assert m.reads==[(s,i) for s in (0x80,0x81) for i in range(0x4000)]*2
@@ -192,3 +236,89 @@ def test_keyboard_baud_recovery_and_link_reset():
     m.run(lambda:m.rx_calls>=tick+82,limit=1000000); m.rx_override=None
     assert m.rx_rates[-1]==76800 and not m.reads
     assert m.request(Frame('H')).payload[-2:]==b'\0\0'
+
+@pytest.mark.parametrize('target', ['swap', 'cartdump'])
+@pytest.mark.parametrize('state', ['wait', 'ready', 'dumping', 'verified', 'error'])
+def test_off_in_every_state(target,state):
+    m=Machine(target)
+    m.run(lambda:m.rx_calls>=3)
+    assert not m.poweroff_writes
+
+    if state!='wait':
+        assert m.request(Frame('h',42,payload=b'\0')).type=='A'
+        assert m.request(Frame('k',42,payload=b'\1')).type=='A'
+
+    if state in ('dumping','verified','error'):
+        for p in (1,2):
+            assert m.request(
+                Frame('b',42,p,p,0x80,0,b'\x20\0')
+            ).type=='d'
+
+    if state in ('verified','error'):
+        verdict=b'\1' if state=='verified' else b'\0'
+        assert m.request(Frame('v',42,payload=verdict)).type=='A'
+
+    if state=='error':
+        title = "RAM SWAP TEST  76800" if target=='swap' else "CART DUMPER    76800"
+        assert m.screen()==[s.ljust(20) for s in (
+            title, "   NOT VERIFIED.", "CHECK PC REPORT.", ""
+        )]
+
+    count=len(m.reads)
+    m.keys.add('OFF')
+    m.run(lambda:m.cpu.halted)
+    assert m.poweroff_writes==[1]
+    assert len(m.reads)==count
+    assert m.key_mask==0
+    assert m.panel_reads and all(x==0x80 for x in m.panel_reads)
+
+
+@pytest.mark.parametrize('target', ['swap', 'cartdump'])
+def test_off_held_at_boot(target):
+    m=Machine(target)
+    m.keys.add('OFF')
+    m.run(lambda:m.rx_calls>=10)
+    assert not m.poweroff_writes
+    assert not m.cpu.halted
+
+    m.keys.clear()
+    tick=m.rx_calls
+    m.run(lambda:m.rx_calls>=tick+3)
+    assert not m.poweroff_writes
+
+    m.keys.add('OFF')
+    m.run(lambda:m.cpu.halted)
+    assert m.poweroff_writes==[1]
+
+
+def test_led_swap_and_busy_states():
+    m=Machine('cartdump')
+    m.run(lambda:m.rx_calls>=25)
+    assert True in m.led and False in m.led
+    assert not m.poweroff_writes
+
+    def samples(n):
+        pos=len(m.led)
+        m.run(lambda:len(m.led)>=pos+n)
+        return m.led[pos:]
+
+    assert m.request(Frame('h',42,payload=b'\0')).type=='A'
+    assert m.request(Frame('k',42,payload=b'\1')).type=='A'
+    assert m.led[-1]
+    assert all(samples(25))
+
+    for p in (1,2):
+        assert m.request(
+            Frame('b',42,p,p,0x80,0,b'\x20\0')
+        ).type=='d'
+
+    assert all(samples(25))
+    assert m.request(Frame('v',42,payload=b'\1')).type=='A'
+    assert all(samples(25))
+
+    # A new session restores the slow swap heartbeat.
+    assert m.request(Frame('h',43,payload=b'\0')).type=='A'
+    led=samples(40)
+    assert True in led and False in led
+
+    assert not m.poweroff_writes

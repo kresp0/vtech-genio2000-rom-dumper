@@ -61,7 +61,7 @@ def test_protocol_and_safe_swap(lib):
 
 def test_double_read_and_output(lib,tmp_path):
     lib.test_init(); link=Link(MockSerial(lib),timeout=.005); link.discover(); link.bind(); link.confirm()
-    mode='diagnostic' if lib.model==1 else 'supermemoria'; sels=[0x80] if lib.model==1 else [0x80,0x81]; size=32 if lib.model==1 else 0x4000
+    mode='diagnostic' if lib.model==1 else 'sram'; sels=[0x80] if lib.model==1 else [0x80,0x81]; size=32 if lib.model==1 else 0x4000
     out=tmp_path/'dump'; result=backup(link,out,sels,mode,size=size)
     assert result['verified']; assert lib.test_reads()==2*len(sels)*size
     image=(out/result['image']['name']).read_bytes()

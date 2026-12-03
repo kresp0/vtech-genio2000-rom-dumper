@@ -1,9 +1,9 @@
 # RAM-resident cartridge dumper
 
-**Status (2026-12-02): external ROM dumping validated on physical hardware.**
+**Status (2026-12-03): external ROM and Super Memoria backup validated on physical hardware.**
 All three images build and execute in the Z80 simulator. The bidirectional
 diagnostic and full ROM dumper have also passed physical tests at 76800 baud.
-The minimal probe and Super Memoria backup remain simulator-tested only.
+The minimal probe remains simulator-tested only. The v2.0.1 full dumper passed SRAM backups at both rates; the updated diagnostic is simulator-tested.
 Hot swapping is not electrically validated.
 
 See [hardware evidence](CARTRIDGE_HARDWARE_EVIDENCE.md).
@@ -53,8 +53,8 @@ probe blinks continuously. Power off normally to terminate.
   from the slot is allowed after relocation. Instrumented execution checks
   this, and also checks all RAM writes, stack bounds and explicit read requests.
 - LCD ports 0A/0B; printer TX DATA0 / RX BUSY; Caps LED bit 5 of port 12.
-  Port 12 power-off bit 0 is forced low on every LED write. No HALT.
-- INTRO is matrix column 7, row 4, active low; DATA0 is never selected by
+  Port 12 power-off bit 0 is forced low on every LED write; OFF uses the dedicated power-off sequence.
+- INTRO no longer confirms the target; DATA0 is never selected by
   keyboard scan. Waiting state never probes the target automatically.
   While waiting, 7 selects 76800 and 9 selects 9600; the selected rate appears
   on the LCD. A prolonged stuck serial line resets the session to 76800.
@@ -74,7 +74,7 @@ idempotent. No pipelining.
 | --- | --- | --- |
 | H | empty | H: version, model (1 diagnostic/2 full), baud count, bound session16 |
 | h | mode byte (0 raw/auto, 1 ROM, 2 Super Memoria) | A, new session enters WAIT |
-| k | 01 | A, confirm target (INTRO also works after session bound) |
+| k | 01 | A, confirm target (PC only) |
 | s | empty | s: state, confirmed, baud index, error16, generation16, tick16, passmask, mode |
 | B | baud index 0/1 | A at old baud, then switch |
 | b | requested length16 | d: fresh bytes; selector 80-FF, offset within 16 KiB, pass 1/2 |
@@ -90,7 +90,7 @@ not an independent device-side attestation of complete coverage.
 
 The swap diagnostic and full ROM dumper have been validated on one
 physical Genio 2000 with an original commercial ROM cartridge.
-Super Memoria backup remains experimental.
+Super Memoria backup has also passed physical tests at both rates.
 
 Use the documented bidirectional CP2102 DATA0/BUSY wiring, connect it with the unit powered off, and program/read-back
 verify the exact 32 KiB EEPROM image.
@@ -100,13 +100,13 @@ verify the exact 32 KiB EEPROM image.
    connected. The LCD must show the RAM swap test and blink the Caps LED.
 3. Run the diagnostic receiver. It must discover model 1 and bind a session.
    The host prompts for physical replacement; do not remove a cartridge during
-   a read. Only after a completed swap, confirm with INTRO or the PC Enter key.
-4. Check the two 32-byte reads and `HOST VERIFIED` screen. If the LED freezes,
+   a read. Only after a completed swap, confirm with the PC Enter key.
+4. Check the two 32-byte reads and `DUMP VERIFIED.` screen. If the LED freezes,
    the display is wrong, the unit resets or communication fails, stop and
    record what happened. Do not proceed to valuable SRAM.
 5. Only after that diagnostic works, power off, program the `cartdump` EEPROM
    image, power on and repeat with a ROM cartridge. The host should discover
-   model 2. Super Memoria remains unvalidated on hardware; the powered-swap procedure may compromise battery-backed data.
+   model 2. Super Memoria backup has been validated, but the powered-swap procedure may compromise battery-backed data.
 
 If needed, select 9600 with 9 while waiting, then run the PC with `--baud 9600`.
 The program can be told to switch rate by the host; 7 selects 76800 in WAIT.
@@ -117,7 +117,7 @@ Commands (replace the port with the actual USB-UART path):
 ```sh
 python3 tools/cart_dump_rx.py --port /dev/ttyUSB0 --mode diagnostic --name test
 python3 tools/cart_dump_rx.py --port /dev/ttyUSB0 --mode rom --name TRIVIAL_CATALA
-python3 tools/cart_dump_rx.py --port /dev/ttyUSB0 --mode supermemoria --name SUPER_MEMORIA --fs-report
+python3 tools/cart_dump_rx.py --port /dev/ttyUSB0 --mode sram --name SUPER_MEMORIA --fs-report
 ```
 
 Install pyserial (`python3-serial` on Debian). The default ROM read plan scans 80-8F. The Trivial Catala cartridge
@@ -160,13 +160,50 @@ an operation, keep the target in place; recover or restart deliberately.
   removal sometimes hangs the machine.
 - Two matching reads prove repeatable accessible data, not the
   physical chip capacity or every address-line connection.
-- Super Memoria backup and the optional filesystem report have
-  passed simulation tests only.
-- Multi-cartridge sessions and the 9600-baud fallback remain
-  unvalidated on physical hardware.
+- Super Memoria backup and the optional filesystem report passed physical tests at both rates.
+- Successive different target cartridges without restart remain unvalidated; repeated SRAM backups and switching to 9600 were tested.
 - The reconstructed commercial ROM runs in corrected MAME.
   MAME execution of the dumper itself remains a separate test.
 - No cartridge write, format, repair or restore is implemented.
 - File extraction from SRAM images is not included.
 - The original published release hashes are unchanged; new
   artifacts have their own checksum manifest.
+
+## Cartridge replacement and power-off
+
+The CAPS LOCK LED indicates the operating state:
+
+| State | LED |
+|---|---|
+| Waiting for cartridge replacement | Slow blinking |
+| Target confirmed | Steady on |
+| Acquisition | Steady on |
+| Host verified | Steady on |
+| Error | Double flash followed by a pause |
+
+Only replace a cartridge in the waiting state, with the corresponding
+LCD prompt and slow LED heartbeat.
+
+The heartbeat must continue after cartridge removal and insertion.
+A freeze is a known failure mode of powered cartridge replacement.
+Several attempts may be necessary. If the machine freezes, switch it
+off, reinsert the dumper while powered off and restart the procedure.
+
+A running heartbeat does not establish electrical safety. Powered
+replacement may damage hardware or corrupt battery-backed SRAM.
+Never replace the cartridge during acquisition.
+
+If the desired target is already inserted, confirm the new session
+without physically replacing it.
+
+While waiting, key 7 selects 76800 baud and key 9 selects 9600 baud.
+
+OFF is polled between serial frames in all operating states.
+The firmware confirms the key press with a second sample after 20 ms,
+and then executes the hardware-validated power-off sequence.
+A key held during startup is ignored until released.
+
+Switching off during acquisition interrupts the transfer.
+The receiver preserves received data and partial banks locally.
+
+OFF was observed working on an earlier development revision; the final firmware has automated OFF state coverage. OFF is not a recovery mechanism for a frozen CPU.

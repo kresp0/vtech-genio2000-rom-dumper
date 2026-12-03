@@ -1,4 +1,15 @@
-# Development status — physical ROM cartridge validation, 2026-12-02
+# Development status — v2.0.1, 2026-12-03
+
+## Current status (supersedes the historical record below)
+
+- Final cartdump image: physical SRAM double reads at 76800 and 9600 baud, identical to the earlier backup, zero retries.
+- 181 automated tests passed on the final firmware; LCD text, PC-only confirmation, LED states and OFF handling updated.
+- Runtime sizes: swap 4140 bytes, cartdump 4080 bytes. The new swap image has automated validation; the earlier diagnostic was physically tested.
+- Electrical safety, successive different target cartridges and independent replication remain open. No write or restore feature.
+- Original six binaries and the probe remain unchanged. See the cartridge hardware evidence for the latest results.
+
+## Historical v2.0.0 record
+
 
 The primary project retains the original bank_diag, bank_diag16 and bank_dump
 release binaries and the original Z80 interpreter. The earlier unvalidated

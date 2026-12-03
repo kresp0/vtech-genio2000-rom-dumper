@@ -16,7 +16,7 @@ Tools to read the internal firmware and external ROM cartridges of the **Spanish
 
 > **Status.** Internal firmware dumping was validated on the author's Genio 2000 on 2026-11-08.
 > External ROM cartridge dumping was validated on 2026-12-02 with an original Trivial Catala cartridge.
-> Super Memoria backup is simulator-tested only.
+> Super Memoria backup was validated on 2026-12-03 at 76800 and 9600 baud with v2.0.1.
 > This repository does not distribute VTech firmware, commercial cartridge ROMs or private memory contents.
 
 ## The machine
@@ -36,9 +36,9 @@ mentioned only as history: **no compatibility with any other model is claimed or
   reconstruction of the candidate image. Damaged, missing or conflicting data is reported, never silently repaired.
 * **`cart_swap_test`**: RAM-resident diagnostic for cartridge replacement and bidirectional serial communication.
 * **`cart_dump`**: RAM-resident external ROM dumper, with two independent reads, bank alias detection and candidate ROM reconstruction.
-* **Super Memoria backup**: read-only 32 KiB backup and optional filesystem inspection (simulation only; physical validation pending).
+* **Super Memoria backup**: read-only 32 KiB backup and optional filesystem inspection (physically validated at both rates).
 * **Reproducible builds**: the six original release images retain their original SHA-256 sums; the six new cartridge images have a separate manifest.
-* **168 automated tests** in the recorded SDCC 4.5.0 validation run, including actual Z80 instruction execution, protocol tests and digital UART waveform tests. No MAME installation is needed.
+* **181 automated tests** in the recorded SDCC 4.5.0 validation run, including actual Z80 instruction execution, protocol tests and digital UART waveform tests. No MAME installation is needed.
 
 ## Supported hardware
 
@@ -127,7 +127,7 @@ The protocol is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md), the tests in
   design.
 * The automated tests use simulation. Separate physical tests validated the external ROM dumper on 2026-12-02.
 * Cartridge hot swapping can hang or damage the hardware. Successful tests do not establish electrical safety.
-* Super Memoria backup, multiple external cartridges in one session and the 9600-baud recovery mode remain unvalidated on physical hardware.
+* Repeated backups of the same Super Memoria cartridge at both rates are validated; successive different target cartridges and electrical safety remain unvalidated.
 * Linux only; Debian 13 only tested.
 
 ## Licensing
@@ -178,7 +178,7 @@ External ROM dumping was validated on physical Genio 2000 hardware on
 
 The dumper relocates itself into internal RAM, allowing its boot cartridge
 to be replaced without restarting the software. The PC controls the
-read-only acquisition through a bidirectional 76800-baud serial link.
+read-only acquisition through a bidirectional serial link (76800 or 9600 baud).
 
 **Warning:** hot swapping is not electrically guaranteed safe.
 The machine sometimes hangs during cartridge removal.
@@ -191,8 +191,8 @@ retains its historical name for build compatibility.
 | EEPROM image | Validation |
 |---|---|
 | `cart_swap_probe_AT28C256_32K.bin` | Simulator only |
-| `cart_swap_test_AT28C256_32K.bin` | Physical hardware |
-| `cart_dump_AT28C256_32K.bin` | Physical hardware, commercial ROM |
+| `cart_swap_test_AT28C256_32K.bin` | Earlier revision physically tested; v2.0.1 simulation |
+| `cart_dump_AT28C256_32K.bin` | Physical hardware: commercial ROM (v2.0.0), SRAM at both rates (v2.0.1) |
 
 Program the corresponding 32 KiB image into the modified AT28C256
 cartridge with the Genio switched off. Verify the programmed EEPROM.
@@ -232,7 +232,7 @@ See:
 - [Genio 2000 firmware and hardware research](https://github.com/kresp0/vtech-genio2000).
 - [MAME correction](https://github.com/kresp0/mame/commit/af6cb5ea).
 
-Super Memoria backup remains experimental and has not been physically tested.
+Super Memoria backup is read-only and has been physically validated at both rates. Use `--mode sram --fs-report` (formerly `--mode supermemoria`). The operator must explicitly confirm the target on the PC; matching reads do not prove cartridge identity.
 
 The UART generator (`tools/gen_cart_serial.py`) is GPL-3.0-or-later, and the
 corresponding linked images are distributed under GPL-3.0-or-later.

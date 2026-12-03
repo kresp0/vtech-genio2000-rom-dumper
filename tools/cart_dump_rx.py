@@ -116,7 +116,7 @@ def backup(link,out,selectors,mode='raw',layout=None,size=BANK,progress=None,fs_
     if not 0<size<=BANK: raise ValueError('invalid bank size')
     if layout is not None and (not layout or any(s not in plan for s in layout)):
         raise ValueError('layout references unscanned selectors')
-    if mode=='supermemoria' and (plan!=[0x80,0x81] or size!=BANK):
+    if mode=='sram' and (plan!=[0x80,0x81] or size!=BANK):
         raise ValueError('Super Memoria requires both full pages, 80 and 81')
     out=Path(out); out.mkdir(parents=True,exist_ok=False)
     for p in (1,2): (out/f'pass{p}').mkdir()
@@ -151,7 +151,7 @@ def backup(link,out,selectors,mode='raw',layout=None,size=BANK,progress=None,fs_
                 seen[sel]=a; bank_data[sel]=a
             meta['banks'][f'{sel:02x}']=info
         if verified:
-            if mode=='supermemoria':
+            if mode=='sram':
                 name='super_memoria_32K.bin'; data=bank_data[0x80]+bank_data[0x81]
                 if fs_report:
                     from supermem_report import inspect_image
@@ -206,7 +206,11 @@ def selectors_arg(s):
 def show_progress(p,sel,done,total,elapsed):
     speed=done/max(elapsed,0.001)
     eta=(total-done)/max(speed,0.001)
-    print(f'\rPass {p}/2 bank {sel:02X}: {done}/{total} B, {speed:.0f} B/s, ETA {eta:.0f}s',end='',flush=True)
+    line=f'Pass {p}/2 bank {sel:02X}: {done}/{total} B, {speed:.0f} B/s, ETA {eta:.0f}s'
+    if sys.stdout.isatty():
+        print('\r'+line+'\x1b[K',end='',flush=True)
+    elif done==total:
+        print(line,end='',flush=True)
 
 
 def main():
@@ -214,7 +218,7 @@ def main():
     ap.add_argument('--port',required=True)
     ap.add_argument('--baud',type=int,choices=RATES,help='preferred rate; default auto-detect (76800 first)')
     ap.add_argument('--output-dir',type=Path,default=Path('dumps'))
-    ap.add_argument('--mode',choices=('auto','rom','supermemoria','raw','diagnostic'),default='auto')
+    ap.add_argument('--mode',choices=('auto','rom','sram','raw','diagnostic'),default='auto')
     ap.add_argument('--selectors',type=selectors_arg)
     ap.add_argument('--layout',type=selectors_arg,help='explicit candidate ROM bank order; duplicates allowed')
     ap.add_argument('--name',help='single session name; interactive confirmation still required')
@@ -224,14 +228,20 @@ def main():
     except ImportError: ap.error('Install pyserial (Debian: python3-serial)')
     args.output_dir.mkdir(parents=True,exist_ok=True)
     with serial.Serial(args.port,args.baud or 76800,timeout=0.05,write_timeout=1) as ser:
-        link=Link(ser); rate=link.discover(args.baud or 76800); print(f'Device model {link.model}, {rate} baud')
+        link=Link(ser); link.discover(args.baud or 76800)
         if link.model==1 and args.mode!='diagnostic': ap.error('diagnostic firmware: use --mode diagnostic')
         while True:
-            link.bind({'auto':0,'raw':0,'diagnostic':0,'rom':1,'supermemoria':2}[args.mode])
+            link.bind({'auto':0,'raw':0,'diagnostic':0,'rom':1,'sram':2}[args.mode])
             if args.baud is not None and ser.baudrate!=args.baud:
                 link.change_baud(args.baud)
-            print('Wait for the RAM firmware to show REMOVE DUMPER. Hot swapping can damage hardware or hang it.')
-            input('After replacing the cartridge, press Enter here (or INTRO on the Genio then Enter here): ')
+            print(f'Device model {link.model}, {ser.baudrate} baud')
+            print()
+            print('Remove the dumper and insert the target cartridge.')
+            print('If already inserted, leave it in place.')
+            print('Swap only while the LED blinks slowly.')
+            print('Hot swapping is risky. If frozen, restart and retry.')
+            print('Keys: 7 = 76800, 9 = 9600, OFF = power off.')
+            input('\nPress Enter when the target is ready: ')
             status=link.status()
             if status and status[0]==0: link.confirm()
             name=args.name or input('Cartridge name: ').strip()
@@ -239,13 +249,13 @@ def main():
             mode=args.mode
             if mode=='auto':
                 sig=link.read(1,0x80,0,8)
-                mode='supermemoria' if sig.startswith(b'\x55\xaa\xee') else 'raw'
+                mode='sram' if sig.startswith(b'\x55\xaa\xee') else 'raw'
                 print(f'Candidate type: {mode}; signature {sig.hex()}. Presence and physical size are not proven.')
                 answer=input('Accept candidate mode? [y/N] ').strip().lower()
-                if answer!='y': mode=input('Choose raw or supermemoria: ').strip().lower()
-                if mode not in ('raw','supermemoria'): raise ValueError('invalid mode')
-            plan=args.selectors or ([0x80,0x81] if mode=='supermemoria' else [0x80] if mode=='diagnostic' else list(range(0x80,0x90)))
-            if mode=='supermemoria' and plan!=[0x80,0x81]: raise ValueError('Super Memoria requires 80,81')
+                if answer!='y': mode=input('Choose raw or sram: ').strip().lower()
+                if mode not in ('raw','sram'): raise ValueError('invalid mode')
+            plan=args.selectors or ([0x80,0x81] if mode=='sram' else [0x80] if mode=='diagnostic' else list(range(0x80,0x90)))
+            if mode=='sram' and plan!=[0x80,0x81]: raise ValueError('SRAM mode requires selectors 80,81')
             result=backup(link,args.output_dir/name,plan,mode,args.layout,32 if mode=='diagnostic' else BANK,show_progress,fs_report=args.fs_report)
             print('\n'+result['status'])
             if args.name or input('Dump another cartridge? [y/N] ').strip().lower()!='y':

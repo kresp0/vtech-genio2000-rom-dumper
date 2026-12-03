@@ -26,7 +26,7 @@ static void app_init(void) {
     byte i;
     st_session=0; st_generation=0; st_tick=0; st_baud=0; st_pending_baud=0;
     st_mode=0; st_passmask=0; st_error=0; st_state=ST_WAIT; st_dirty=1;
-    st_key=0; st_led_phase=0; st_stuck=0; wire_n=0;
+    st_led_phase=0; st_stuck=0; wire_n=0;
     for(i=0;i<sizeof(guard);i++) guard[i]=0xa5;
 }
 static void app_confirm(void) {
@@ -57,7 +57,7 @@ static void app_request(byte count) {
         if(!session || n!=1 || rxbuf[15]>2) { app_nak(ERR_ARGUMENT); return; }
         if(session!=st_session) {
             st_session=session; st_mode=rxbuf[15]; st_passmask=0; st_error=0;
-            st_key=0; st_dirty=1; app_state(ST_WAIT);
+            st_dirty=1; app_state(ST_WAIT);
         }
         app_ack(); return;
     }

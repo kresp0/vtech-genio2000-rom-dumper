@@ -9,6 +9,7 @@ __sfr __at 0x03 cart_port;
 __sfr __at 0x0A lcd_control;
 __sfr __at 0x0B lcd_data;
 __sfr __at 0x10 keyboard_port;
+__sfr __at 0x11 panel_port;
 __sfr __at 0x12 led_port;
 static void wait_ms(word ms) { ms_n=ms; delay_ms(); }
 static void platform_read(byte sel,word off,byte n) {
@@ -29,28 +30,57 @@ static const byte lcd_map[80]={
 4,5,6,7,16,17,18,19,20,21,22,23,32,33,34,35,36,37,38,39,
 68,69,70,71,80,81,82,83,84,85,86,87,96,97,98,99,100,101,102,103};
 static void lcd_cmd(byte b) { lcd_control=b; wait_ms(2); }
+
+// Explicitly initialise the LCD instead of relying on the
+// original firmware (YE cartridges start before LCD setup).
+static void lcd_init(void) {
+    byte i;
+    wait_ms(20);
+    for(i=0;i<4;i++) {
+        lcd_cmd(0x38);
+        wait_ms(5);
+    }
+    lcd_cmd(0x01);
+    lcd_cmd(0x02);
+    lcd_cmd(0x0c);
+    lcd_cmd(0x06);
+}
+
+// Set every DDRAM address explicitly: do not depend on the
+// controller's address counter surviving a cartridge swap.
 static void lcd_line(byte row,const char *s) {
-    byte i,base=(byte)(row*20),last=0xff,a,b;
+    byte i,base=(byte)(row*20),b;
     for(i=0;i<20;i++) {
-        a=lcd_map[base+i];
-        if(a!=(byte)(last+1) || i==0) lcd_cmd((byte)(0x80|a));
+        lcd_cmd((byte)(0x80|lcd_map[base+i]));
         b=' '; if(*s) b=(byte)*s++;
-        lcd_data=b; wait_ms(1); last=a;
+        lcd_data=b;
+        wait_ms(1);
     }
 }
 static void screen(void) {
-    if(CART_MODEL==1) lcd_line(0,st_pending_baud?"RAM SWAP TEST 9600":"RAM SWAP TEST 76800");
-    else lcd_line(0,st_pending_baud?"CART DUMPER 9600":"CART DUMPER 76800");
+    // A confirmed target must never display the swap heartbeat.
+    if(st_state==ST_READY || st_state==ST_DUMPING ||
+       st_state==ST_VERIFIED)
+        led_port=(byte)((led_port&0xde)|0x20);
+    // Restore LCD state after possible electrical disturbances.
+    // Redraw only on state changes, never during a UART frame.
+    lcd_cmd(0x38);
+    lcd_cmd(0x01);
+    lcd_cmd(0x02);
+    lcd_cmd(0x06);
+    lcd_cmd(0x0c);
+    if(CART_MODEL==1) lcd_line(0,st_pending_baud?"RAM SWAP TEST  9600 ":"RAM SWAP TEST  76800");
+    else lcd_line(0,st_pending_baud?"CART DUMPER    9600 ":"CART DUMPER    76800");
     if(st_state==ST_WAIT) {
-        lcd_line(1,"REMOVE DUMPER"); lcd_line(2,"INSERT TARGET"); lcd_line(3,"INTRO  7=FAST 9=LOW");
+        lcd_line(1,"SWAP IF LED BLINKS."); lcd_line(2,"IF FROZEN, RETRY."); lcd_line(3,"*REMOVE DUMPER NOW*");
     } else if(st_state==ST_READY) {
-        lcd_line(1,"TARGET CONFIRMED"); lcd_line(2,"WAITING FOR PC"); lcd_line(3,"DO NOT REMOVE");
+        lcd_line(1,"TARGET CONFIRMED."); lcd_line(2,"WAITING FOR PC."); lcd_line(3,"DO NOT REMOVE.");
     } else if(st_state==ST_DUMPING) {
-        lcd_line(1,"READ ONLY - DUMPING"); lcd_line(2,"DO NOT REMOVE"); lcd_line(3,"PC VERIFIES 2 READS");
+        lcd_line(1,"READING, PLEASE WAIT"); lcd_line(2,""); lcd_line(3,"   DO NOT REMOVE.");
     } else if(st_state==ST_VERIFIED) {
-        lcd_line(1,"HOST VERIFIED"); lcd_line(2,"WAIT FOR NEXT SWAP"); lcd_line(3,"PC STARTS SESSION");
+        lcd_line(1,"   DUMP VERIFIED."); lcd_line(2,"START NEW DUMP ON PC"); lcd_line(3,"OR OFF.");
     } else {
-        lcd_line(1,"NOT VERIFIED"); lcd_line(2,"CHECK PC REPORT"); lcd_line(3,"PC STARTS SESSION");
+        lcd_line(1,"   NOT VERIFIED."); lcd_line(2,"CHECK PC REPORT."); lcd_line(3,"");
     }
     st_dirty=0;
 }
@@ -61,10 +91,12 @@ static void heartbeat(void) {
     if(st_state==ST_ERROR) {
         if(++st_led_phase>=20) st_led_phase=0;
         on=st_led_phase<2 || (st_led_phase>=4 && st_led_phase<6);
-    } else if(st_state==ST_VERIFIED) on=1;
-    else {
-        if(++st_led_phase >= (st_state==ST_DUMPING?6:20)) st_led_phase=0;
-        on=st_led_phase < (st_state==ST_DUMPING?3:10);
+    } else if(st_state==ST_WAIT) {
+        if(++st_led_phase>=20) st_led_phase=0;
+        on=st_led_phase<10;
+    } else {
+        // READY, DUMPING and VERIFIED: solid LED, no swapping.
+        on=1;
     }
     // Always force power-off bit 0 low; preserve all other unrelated bits.
     led_port=(byte)((led_port&0xde)|(on?0x20:0));
@@ -92,10 +124,57 @@ static byte scan_key(byte col,byte row) {
     keyboard_port=0;
     return pressed;
 }
+// Hardware-validated Genio power-off sequence.
+// This is the only intentional power-off write to port 12h.
+static void poweroff(void) __naked {
+    __asm
+        di
+        ld a, #0x01
+        out (0x12), a
+    1$:
+        halt
+        jr 1$
+    __endasm;
+}
+
+// OFF is on matrix 2: column 7, bit 1, active low.
+// Keep DATA0 (column bit 0) untouched at its idle value.
+static byte off_pressed(void) {
+    byte pressed;
+    keyboard_port=0x80;
+    __asm
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+    __endasm;
+    pressed=(panel_port&0x02)==0;
+    keyboard_port=0;
+    return pressed;
+}
+
+// Ignore OFF held at boot until it has been released.
+// Confirm a new press with a second sample after 20 ms.
+static void off_poll(void) {
+    if(!off_pressed()) {
+        st_off_armed=1;
+        return;
+    }
+    if(!st_off_armed) return;
+    wait_ms(20);
+    if(off_pressed()) poweroff();
+}
+
 static void scan_keys(void) {
-    byte pressed=scan_key(0x80,0x10); // INTRO: VGLDK column 7, bit 4
-    if(!pressed) st_key=1;
-    else if(st_key) { st_key=0; app_confirm(); }
+    off_poll();
     if(st_state==ST_WAIT) {
         // Manual recovery even when the host cannot establish a link at
         // 76800. These keys do not access the cartridge window.
@@ -132,8 +211,9 @@ static void receive_frame(void) {
 void main(void) {
     byte i;
     __asm di __endasm;
+    st_off_armed=0;
     app_init(); keyboard_port=0;
-    lcd_cmd(1); lcd_cmd(2); lcd_cmd(6); lcd_cmd(12);
+    lcd_init();
     screen();
     // Unsolicited discovery is advisory; the host can always request HELLO.
     for(i=0;i<W_HDR;i++) rxbuf[i]=0;

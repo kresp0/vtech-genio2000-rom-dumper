@@ -1,3 +1,16 @@
+# v2.0.1 — SRAM backup and cartridge dumper usability
+
+- Read-only Super Memoria backup physically validated at 76800 and 9600 baud: two identical passes, zero retries and unchanged SRAM in both final sessions.
+- Improved LCD messages, aligned baud indicator, LED state patterns and OFF handling.
+- Target confirmation is PC-only; INTRO no longer confirms a swap.
+- Receiver reports the negotiated rate, improves progress output and uses `--mode sram` instead of `--mode supermemoria`.
+- 181 automated tests passed on the final firmware. Original internal-ROM images and the minimal probe are unchanged.
+- The new diagnostic image is simulator-tested; earlier diagnostic and commercial ROM hardware results remain historical evidence.
+
+Hot swapping may hang or damage hardware or corrupt battery-backed SRAM. Only swap in WAIT while the LED blinks slowly. No write, repair or restore function is included. No proprietary dumps or private SRAM contents are distributed.
+
+---
+
 # v1.0.0: first public release
 
 **Title:** vtech-genio2000-rom-dumper v1.0.0: cartridge images for dumping the Spanish VTech Genio 2000 firmware

@@ -33,9 +33,9 @@ static byte CART_AT(0xDAA4) st_mode;
 static byte CART_AT(0xDAA5) st_passmask;
 static byte CART_AT(0xDAA6) st_error;
 static byte CART_AT(0xDAA7) st_dirty;
-static byte CART_AT(0xDAA8) st_key;
 static byte CART_AT(0xDAA9) st_led_phase;
 static word CART_AT(0xDAAA) wire_n;
 static byte CART_AT(0xDAAC) guard[8];
 static byte CART_AT(0xDAB4) st_stuck;
+static byte CART_AT(0xDAB5) st_off_armed;
 #endif

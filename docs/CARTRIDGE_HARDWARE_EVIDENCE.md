@@ -104,3 +104,15 @@ memory contents and capture archives are not distributed here.
 
 The MAME test is a manual functional validation, not an
 exhaustive emulator regression test.
+
+## v2.0.1 final SRAM validation (2026-12-03)
+
+Final EEPROM SHA-256: `484599a5f977b2a56cb94567771df8bfbfbc3a47f42e75ba4b9689ae17724322`.
+The EEPROM was programmed and read-back verified. On the same Spanish Genio 2000, two sessions backed up the same Super Memoria cartridge without writes:
+
+| Requested rate | Session | Payload bytes (two passes) | Elapsed s | Reported B/s | Requests | Retries |
+|---|---:|---:|---:|---:|---:|---:|
+| 76800 | 23428 | 65536 | 48.111 | 1370 | 549 | 0 |
+| 9600 | 55606 | 65536 | 128.825 | 510 | 549 | 0 |
+
+Both 32768-byte images matched the original backup byte-for-byte; both filesystem reports were valid, with three files, matching sum/carry checksums and no warnings. No private memory contents or raw captures are distributed. The 9600 rate is confirmed by the host protocol's baud-change status check, not by an independent electrical measurement. Hot swapping sometimes failed before acquisition; successful transfers do not establish electrical safety. The commercial ROM validation above refers to the earlier firmware revision.
